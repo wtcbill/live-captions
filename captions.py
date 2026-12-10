@@ -119,7 +119,8 @@ def display_text(parent, variable, font, color, placeholder):
     )
     def update(*_):
         value = variable.get()
-        label.configure(text=value or placeholder, fg=color if value else SECONDARY)
+        fallback = placeholder() if callable(placeholder) else placeholder
+        label.configure(text=value or fallback, fg=color if value else SECONDARY)
 
     variable.trace_add("write", update)
     update()
@@ -144,6 +145,7 @@ class SubtitleWindow:
         )
         self.local_input = input_script is not None
         self.local_translation = self.models["translation"] == "hy-mt3"
+        self.preview_visible = False
         self.status = tk.StringVar(value="正在启动字幕…")
         self.translation = tk.StringVar()
         self.source = tk.StringVar()
@@ -164,7 +166,6 @@ class SubtitleWindow:
         self.pending_archives = deque()
         self.source_state = "waiting"
         self.source_error = ""
-        self.preview_visible = False
         self.context = ""
         self.last_error = ""
         self.retry_after = 0.0
@@ -249,7 +250,8 @@ class SubtitleWindow:
             caption_panel, text="中文字幕", font=(FONT, 11, "bold"), bg=PANEL, fg=ACCENT
         ).pack(anchor="w", padx=16, pady=(9, 0))
         self.translation_label = display_text(
-            caption_panel, self.translation, (FONT, 24, "bold"), TEXT, "等待译文"
+            caption_panel, self.translation, (FONT, 24, "bold"), TEXT,
+            lambda: "正在更新译文…" if self.preview_visible else "等待译文",
         )
         self.translation_label.pack(fill="x", padx=16, pady=(8, 10))
         tk.Frame(caption_panel, bg=BORDER, height=1).pack(fill="x", padx=16, pady=(0, 5))
@@ -346,6 +348,7 @@ class SubtitleWindow:
             if first_connection:
                 self.caption_buffer.prime(event["text"])
                 continue
+            previous_pending = self.caption_buffer.pending
             finished = self.caption_buffer.update(event["text"], now)
             invalidated = self.caption_buffer.invalidated
             if invalidated:
@@ -367,14 +370,30 @@ class SubtitleWindow:
                         self.translation.set(translated)
                         self.source.set(self.context)
                 self.refresh_history()
-                if self.job is not None and (
-                    self.job[2] is None or self.job[2] in invalidated
-                ):
-                    self.generation += 1
             if event.get("final"):
                 final = self.caption_buffer.finish_pending()
                 if final is not None:
                     finished.append(final)
+
+            # Keep a preview for ordinary extensions, but hide a preview of
+            # text that the recognizer has rewritten.
+            current = finished[0].text if finished else self.caption_buffer.pending
+            if self.preview_visible:
+                shown = self.source.get()
+                was_active = previous_pending.startswith(shown) or any(
+                    piece.text.startswith(shown) for piece in invalidated
+                )
+                if shown and was_active and not current.startswith(shown):
+                    self.source.set(current)
+                    self.translation.set("")
+            if self.job is not None:
+                _, text, piece, _ = self.job
+                revised_preview = piece is None and (
+                    bool(invalidated)
+                    or (previous_pending.startswith(text) and not current.startswith(text))
+                )
+                if revised_preview or piece in invalidated:
+                    self.generation += 1
             self.record_finished(finished, now)
 
         paused = None if self.local_input else self.caption_buffer.finish_on_pause(now)
@@ -463,6 +482,7 @@ class SubtitleWindow:
                     piece is not None
                     and self.preview_visible
                     and self.source.get() == text
+                    and self.translation.get()
                 ):
                     self.finish_translation(piece, self.translation.get())
                     self.refresh_history()
@@ -490,6 +510,8 @@ class SubtitleWindow:
             status = self.last_error
         elif self.warmup is not None:
             status = "正在加载 Hy-MT3 CUDA 翻译…"
+        elif self.preview_visible and not self.translation.get():
+            status = "正在更新译文…"
         elif self.job is not None:
             status = (
                 "短句翻译中 · 当前为临时译文"
