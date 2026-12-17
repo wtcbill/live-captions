@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>布尔代数 · 日中字幕静音回放</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#101827;--panel:#19283f;--ink:#f4f7fc;--muted:#aec0d8;--sky:#97d9fb;--mint:#82e5cc;--line:#354964}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Microsoft YaHei UI",sans-serif}
+main{max-width:1030px;padding:clamp(20px,5vh,56px) 30px;margin:auto}
+header,.row,nav,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{margin-bottom:19px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3vw,29px);font-weight:650;letter-spacing:.02em}
+h2{font-size:clamp(26px,3.4vw,37px);line-height:1.5;overflow-wrap:anywhere;margin:20px 0 9px}
+small,footer{color:var(--muted);font-size:14px}
+time{font-variant-numeric:tabular-nums;color:var(--sky);font-size:18px}
+#stage{padding:24px 30px 0;background:var(--panel);border:1px solid #2d4361;border-radius:15px;overflow:hidden}
+#state{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--mint)}
+#state:before{content:"";background:currentColor;border-radius:50%;width:8px;height:8px}
+#stage.draft :is(h2,#state){color:var(--sky)}
+#lines{min-height:186px}
+#ja{color:#cad6e8;font-size:clamp(16px,2vw,20px);overflow-wrap:anywhere}
+#formula{border-top:1px solid #39516b;padding:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;color:var(--mint)}
+#formula b{font:600 clamp(18px,2vw,22px)/1.4 "Segoe UI",sans-serif;letter-spacing:.025em}
+#formula span{font-size:14px}
+button,select{font:inherit;font-size:15px;color:#dfeafb;border:1px solid var(--line);border-radius:8px;background:#1e3048;cursor:pointer;padding:8px 13px}
+button:hover,select:hover{border-color:var(--sky)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+#play{background:var(--sky);color:#102339;min-width:93px;font-weight:700}
+.controls{margin:19px 0 9px;gap:8px}
+.controls small{margin-left:auto}
+input{width:100%;accent-color:var(--sky);margin:3px 0 16px;cursor:pointer}
+nav{gap:7px}
+nav button{flex:auto;padding:6px 10px;background:transparent;color:#bfd0e6}
+nav [aria-current=true]{background:#223e54;border-color:var(--sky);color:var(--sky)}
+article{border-top:1px solid var(--line);margin-top:24px;padding:20px 0}
+h3{font-size:18px;margin:0}
+#count{font-size:14px;color:var(--sky)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:9px 20px;margin-bottom:0}
+dt{font-size:14px;color:var(--muted);padding-top:2px}
+dd{margin:0;overflow-wrap:anywhere}
+#fixed,#after{color:var(--mint)}
+#after{font-size:18px;font-weight:600}
+footer{border-top:1px solid var(--line);padding:15px 0}
+a{color:var(--sky);text-underline-offset:3px}
+@media(max-width:650px){
+main{padding:20px 15px}header{gap:5px}#stage{padding:15px 16px 0}#lines{min-height:204px}
+#formula{gap:6px 12px}h2{margin-top:14px;font-size:24px}
+.controls small{display:none}.controls{gap:6px}.controls button,select{padding:8px 9px}
+nav{display:grid;grid-template-columns:repeat(4,1fr)}nav button{font-size:14px;padding:8px 1px}
+dl{gap:9px 12px}#stage small{font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>布尔代数 · 日中字幕</h1>
+<div><time id="clock">00:00</time> <small>/ 01:04　静音回放</small></div>
+</header>
+<section id="stage" aria-label="课堂字幕">
+<div class="row"><span id="state"></span><small>Parakeet JA　＋　Hy-MT3</small></div>
+<div id="lines" aria-live="polite"><h2 id="zh"></h2><p lang="ja" id="ja"></p></div>
+<div id="formula"><span id="topic"></span><b id="math"></b></div>
+</section>
+<div class="controls">
+<button id="play">▶ 播放</button>
+<button id="back" aria-label="后退五秒">−5 秒</button>
+<button id="next" aria-label="前进五秒">+5 秒</button>
+<select id="speed" aria-label="播放速度">
+<option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+</select>
+<small>空格播放或暂停　·　方向键前后 5 秒</small>
+</div>
+<input id="seek" aria-label="回放进度" type="range" min="0" max="64" step=".01" value="0">
+<nav id="topics" aria-label="跳转到章节"></nav>
+<article>
+<div class="row"><h3>对照阅读</h3><span id="count"></span></div>
+<dl>
+<dt>识别示例</dt><dd id="raw" lang="ja"></dd>
+<dt>纠错输入</dt><dd id="fixed" lang="ja"></dd>
+<dt>直接翻译</dt><dd id="before"></dd>
+<dt>讲义辅助</dt><dd id="after"></dd>
+</dl>
+</article>
+<footer>本页用自编例句模拟日语识别中的错词。日文经项目的 Parakeet 纠错规则处理，中文由本地 Hy-MT3 生成。时间轴为演示编排，下方提前展示整句。无需麦克风或安装模型。　<a href="https://github.com/wtcbill/live-captions">返回 GitHub</a></footer>
+</main>
+<script>
+const samples = [
+  ["逻辑或", "1 + 0 = 1", "1と0のロンギアは1になります。", "1と0の論理和は1になります。", "1与0的罗恩吉亚变为1。", "1与0的逻辑或为1。", "1と0のロンギア", "1与0的逻辑或"],
+  ["逻辑与", "1 × 0 = 0", "一方、1と0の論理的は0です。", "一方、1と0の論理積は0です。", "另一方面，1与0的逻辑值是0。", "另一方面，1与0的逻辑与结果是0。", "一方、1と0の論理的は", "另一方面，1与0的逻辑与是"],
+  ["幂等律", "A + A = A", "適当率を使うと、A+AはAと等しくなります。", "べき等律を使うと、A+AはAと等しくなります。", "使用适当率时，A+A会等于A。", "使用幂等律时，A+A会等于A。", "適当率を使うと", "使用适当率的话"],
+  ["同一律", "A + 0 = A", "同一率によって、A0はAと同じです。", "同一律によって、A+0はAと同じです。", "根据同一率，A0与A相同。", "根据同一律，A+0与A相同。", "同一率によって", "根据同一律"],
+  ["补元律", "A × ¬A = 0", "保元律を使えば、A×Aの飛定は0です。", "補元律を使えば、A×¬Aは0です。", "使用保元律的话，A×A的飞定是0。", "使用补元律的话，A×¬A等于0。", "保元律を使えば", "使用保元律的话"],
+  ["交换律", "A + B = B + A", "A+BというのはP+Aと一緒です。順序を変えるのが交換率です。", "A+bというのはb+Aと一緒です。順序を変えるのが交換律です。", "A+B与P+A是一样的。改变顺序就是交换率。", "A+b与b+A是一样的。改变顺序就是交换律。", "A+BというのはP+Aと一緒です。", "A+B与P+A是一样的。"],
+  ["分配律", "(A × B) + C = (A + C) × (B + C)", "分配律の式は、A×B+CはA+C×ることのB+Cです。", "分配律の式は、(A×B)+C = (A+C)×(B+C)です。", "分配律的式子是，A×B+C就是A+C×B+C。", "分配律的公式是，(A×B)+C = (A+C)×(B+C)。", "分配律の式は", "分配律的公式是"],
+  ["双重否定", "¬¬A = A", "二重否定率、つまり否定の否定で元に戻ります。", "二重否定律、つまり否定の否定で元に戻ります。", "双重否定率，也就是通过否定的否定而恢复原状。", "二重否定律，也就是说，否定之否定会恢复原状。", "二重否定率", "双重否定律"]
+];
+const el = id => document.getElementById(id);
+const duration = samples.length * 8;
+let position = 0, playing = false, last = 0, frame = 0, shown = '';
+const buttons = samples.map(([title],i)=>{
+  const button=document.createElement('button');
+  button.textContent=title;
+  button.onclick=()=>seek(i*8+3);
+  el('topics').append(button);
+  return button;
+});
+function stamp(s){
+  return [Math.floor(s/60),Math.floor(s%60)].map(v=>String(v).padStart(2,'0')).join(':');
+}
+function draw(t){
+  position=Math.max(0,Math.min(duration,t));
+  const i=Math.min(samples.length-1,Math.floor(position/8));
+  const draft=position-i*8<2.5;
+  el('clock').textContent=stamp(position);
+  el('seek').value=position;
+  el('seek').setAttribute('aria-valuetext',stamp(position));
+  if(position>=duration)playing=false;
+  el('play').textContent=playing?'Ⅱ 暂停':position>=duration?'↻ 重播':'▶ 播放';
+  const key=i+'-'+draft;
+  if(key===shown)return;
+  shown=key;
+  const [title,formula,raw,fixed,before,after,partial,preview]=samples[i];
+  const fields={raw,fixed,before,after,ja:draft?partial:raw,zh:draft?preview:after,
+    state:draft?'临时字幕':'中文定稿',topic:'讲义 · '+title,math:formula,count:(i+1)+' / '+samples.length};
+  for(const [id,value] of Object.entries(fields))el(id).textContent=value;
+  el('stage').classList.toggle('draft',draft);
+  buttons.forEach((b,n)=>b.setAttribute('aria-current',String(i===n)));
+}
+function tick(now){
+  if(!playing)return;
+  draw(position+(now-last)*Number(el('speed').value)/1000);
+  last=now;
+  if(playing)frame=requestAnimationFrame(tick);
+}
+function seek(t){
+  last=performance.now();
+  draw(t);
+  if(!playing)cancelAnimationFrame(frame);
+}
+function toggle(){
+  cancelAnimationFrame(frame);
+  playing=!playing;
+  seek(position>=duration?0:position);
+  if(playing)frame=requestAnimationFrame(tick);
+}
+el('seek').oninput=e=>seek(Number(e.target.value));
+el('play').onclick=toggle;
+el('back').onclick=()=>seek(position-5);
+el('next').onclick=()=>seek(position+5);
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.target.matches('select,input,button,a'))return;
+  if(e.code==='Space'){e.preventDefault();toggle()}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(position+(e.key==='ArrowRight'?5:-5))}
+});
+draw(0);
+</script>
+</body>
+</html>
