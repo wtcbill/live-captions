@@ -17,6 +17,7 @@ from caption_buffer import Caption, CaptionBuffer
 from deepseek_key import KEY_ENV, configure_key, restore_key
 from deepseek_translation import DeepSeekTranslator, DeepSeekUnavailable
 from handout import Handout
+from parakeet_handout import ParakeetLogicHandout, for_parakeet
 from local_translation import LocalTranslator, LocalTranslationUnavailable
 from model_settings import (
     ACCENT,
@@ -300,9 +301,20 @@ class SubtitleWindow:
                 messagebox.showerror("无法导入讲义", str(error), parent=self.root)
 
     def set_handout(self, handout):
+        if handout and self.models["transcription"] == "parakeet":
+            handout = for_parakeet(handout)
+        # A preview from a different glossary must not become the final translation.
+        if self.job and self.job[2] is None:
+            self.generation += 1
+        self.caption_buffer.last_preview = ""
+        self.caption_buffer.preview_after = 0.0
+        if self.preview_visible:
+            self.translation.set("")
+            self.refresh_history()
         self.handout = handout
         self.handout_start = len(self.source_records)
-        self.handout_button.configure(text=f"{handout.title}  ×" if handout else "导入讲义")
+        suffix = " · 公式纠错" if isinstance(handout, ParakeetLogicHandout) else ""
+        self.handout_button.configure(text=f"{handout.title}{suffix}  ×" if handout else "导入讲义")
         self.reference_label.configure(text="")
 
     def update_reference(self):
@@ -519,7 +531,7 @@ class SubtitleWindow:
                     record["reference"] = reference
             self.source_records[piece] = record
             self.source_dirty = True
-            self.waiting.append((piece, now))
+            self.waiting.append((piece, now, self.handout))
 
     def next_event(self):
         try:
@@ -531,10 +543,9 @@ class SubtitleWindow:
         if self.translator is None:
             self.translator = LocalTranslator() if self.local_translation else DeepSeekTranslator()
 
-    def translate(self, text: str, previous: str) -> str:
+    def translate(self, text: str, previous: str, handout: Handout | None) -> str:
         try:
             self.prepare_translation()
-            handout = self.handout
             if handout:
                 text, previous = handout.translation_input(text, previous)
             return self.translator.translate(text, previous)
@@ -590,10 +601,11 @@ class SubtitleWindow:
         ):
             while self.waiting and now - self.waiting[0][1] > 4:
                 self.waiting.popleft()
-            piece = self.waiting.popleft()[0] if self.waiting else None
-            if piece:
+            if self.waiting:
+                piece, _, handout = self.waiting.popleft()
                 text = piece.text
             else:
+                piece, handout = None, self.handout
                 text = self.caption_buffer.stable_preview(now)
                 # Windows may send a single snapshot and then fall silent.
                 if not self.local_input and not text and now - self.caption_buffer.changed >= 0.8:
@@ -609,7 +621,7 @@ class SubtitleWindow:
                     self.refresh_history()
                 else:
                     self.job = (
-                        self.executor.submit(self.translate, text, self.context),
+                        self.executor.submit(self.translate, text, self.context, handout),
                         text,
                         piece,
                         self.generation,

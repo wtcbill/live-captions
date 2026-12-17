@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from caption_buffer import Caption, CaptionBuffer
 from captions import SubtitleWindow
+from handout import Handout
 
 
 class LabelValue:
@@ -72,7 +73,7 @@ class CaptionDisplayTests(unittest.TestCase):
         self.assertEqual(self.window.status.get(), "正在更新译文…")
         self.assertFalse(self.window.minute_segments)
         self.window.executor.submit.assert_called_once_with(
-            self.window.translate, "会場では撮影できません。", "",
+            self.window.translate, "会場では撮影できません。", "", None,
         )
 
         self.new_result.set_result("会场内不可拍摄")
@@ -85,8 +86,40 @@ class CaptionDisplayTests(unittest.TestCase):
 
         self.assertEqual(self.window.translation.get(), "会场内可以拍摄")
         self.window.executor.submit.assert_called_once_with(
-            self.window.translate, "会場では撮影できますが、申請が必要です。", "",
+            self.window.translate, "会場では撮影できますが、申請が必要です。", "", None,
         )
+
+    def test_handout_switch_invalidates_preview_and_preserves_queued_final(self):
+        w = self.window
+        w.models = {"transcription": "parakeet"}
+        w.handout_button = Mock()
+        w.reference_label = Mock()
+        w.job = (Future(), w.source.get(), None, w.generation)
+        w.set_handout(Handout(dict(title="ブール代数", terms={}, cards=[])))
+        self.assertIn("公式纠错", w.handout_button.configure.call_args.kwargs["text"])
+        self.assertEqual(w.translation.get(), "")
+        self.assertNotEqual(w.generation, w.job[3])
+        piece = Caption("a×aの飛定は0")
+        w.record_finished([piece], 1)
+        self.assertEqual(w.source_records[piece]["ja"], piece.text)
+        self.assertEqual(w.source_records[piece]["corrected"], "a×¬aは0")
+        selected = w.handout
+        w.set_handout(None)
+        self.assertIsNone(w.handout)
+        w.job[0].set_result("旧译文")
+        w.update_translation(2)
+        self.assertEqual(w.translation.get(), "")
+        w.executor.submit.assert_called_once_with(w.translate, piece.text, "", selected)
+
+    def test_other_recognizers_keep_the_original_handout(self):
+        w = self.window
+        w.handout_button = Mock()
+        w.reference_label = Mock()
+        original = Handout(dict(title="ブール代数", terms={}, cards=[]))
+        for engine in ("windows", "nemotron"):
+            w.models = {"transcription": engine}
+            w.set_handout(original)
+            self.assertIs(w.handout, original)
 
     def test_exact_final_still_reuses_the_preview(self):
         self.receive("会場では撮影できます", 1, final=True)
