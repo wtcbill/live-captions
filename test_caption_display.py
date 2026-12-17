@@ -1,10 +1,14 @@
+import json
 import queue
+import tkinter as tk
 import unittest
 from collections import deque
 from concurrent.futures import Future
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from caption_buffer import CaptionBuffer
+from caption_buffer import Caption, CaptionBuffer
 from captions import SubtitleWindow
 
 
@@ -28,6 +32,10 @@ class CaptionDisplayTests(unittest.TestCase):
         window.history = deque()
         window.waiting = deque(maxlen=4)
         window.minute_segments = {}
+        window.source_records = {}
+        window.source_dirty = False
+        window.next_save = 0.0
+        window.save_sources = Mock()
         window.refresh_history = Mock()
         window.update_summary = Mock()
         window.executor = Mock()
@@ -97,6 +105,95 @@ class CaptionDisplayTests(unittest.TestCase):
         self.window.update_translation(2.1)
 
         self.assertEqual(self.window.translation.get(), "")
+
+    def test_local_punctuation_and_rewritten_name_stay_provisional(self):
+        window = self.window
+        window.local_input = True
+        window.caption_buffer = CaptionBuffer()
+        window.preview_visible = False
+        self.receive("田中さんです。", 1)
+        window.executor.submit.assert_not_called()
+        self.receive("山田さんです。", 2, final=True)
+        self.receive("山田さんです。\n山田さんです。", 3, final=True)
+        self.assertEqual([p.text for p in window.source_records],
+                         ["山田さんです。", "山田さんです。"])
+
+    def test_local_previews_require_agreement_and_limit_refreshes(self):
+        buffer = CaptionBuffer()
+        phrase = "この授業の課題について"
+        buffer.update_local(phrase + "明日", False, 0)
+        self.assertEqual(buffer.stable_preview(1), "")
+        buffer.update_local(phrase + "金曜日に提出してください", False, 2)
+        self.assertEqual(buffer.stable_preview(2), phrase)
+        buffer.update_local(phrase + "金曜日に提出してくださいね", False, 3)
+        self.assertEqual(buffer.stable_preview(3), "")
+        self.assertEqual(buffer.stable_preview(4), phrase + "金曜日に提出してください")
+
+    def test_sources_survive_queue_overflow_timeout_and_close(self):
+        window = self.window
+        window.local_input = True
+        window.preview_visible = False
+        window.reader = Mock()
+        window.reader_thread = Mock()
+        window.summary_executor = Mock()
+        window.archive_minute = Mock()
+        window.save_sources = SubtitleWindow.save_sources.__get__(window)
+        with TemporaryDirectory(dir=".") as folder:
+            window.archive_dir = Path(folder)
+            for i in range(6):
+                window.events.put(dict(state="connected", text=str(i), final=True))
+            window.tick()
+            self.new_result.set_exception(OSError("timeout"))
+            window.tick()
+            window.events.put(dict(state="connected", text="6", final=True))
+            window.close()
+            path = window.archive_dir / "source" / "recognized.json"
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual([r["ja"] for r in saved], list("0123456"))
+            self.assertFalse(window.minute_segments)
+
+    def test_disconnect_preserves_partial_without_committing_it(self):
+        window = self.window
+        window.events.put(dict(state="stopped", text=""))
+        window.tick()
+        self.assertFalse(window.preview_visible)
+        self.assertEqual(len(window.source_records), 1)
+        saved = next(iter(window.source_records.values()))
+        self.assertTrue(saved["partial"])
+        self.assertEqual(saved["ja"], "会場では撮影できます")
+        self.assertFalse(window.minute_segments)
+        window.save_sources.assert_called_once()
+
+    def test_windows_revision_marks_original_in_source_log(self):
+        self.receive("会場では撮影できます。", 1)
+        self.receive("会場では撮影できません。", 2)
+        original, replacement = self.window.source_records.values()
+        self.assertTrue(original["revised"])
+        self.assertNotIn("revised", replacement)
+        self.assertEqual(replacement["ja"], "会場では撮影できません。")
+
+    def test_pause_preserves_text_then_catches_up_without_joining_rows(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(str(error))
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        window = self.window
+        window.paused = False
+        window.rendered = []
+        window.follow_button = Mock()
+        window.history_text = tk.Text(root)
+        window.refresh_history = SubtitleWindow.refresh_history.__get__(window)
+        window.history.append((Caption("前文"), "第一句"))
+        window.refresh_history()
+        window.toggle_follow()
+        window.finish_translation(Caption("撮影禁止"), "禁止拍摄")
+        window.refresh_history()
+        self.assertIn("可以拍摄", window.history_text.get("1.0", "end"))
+        window.toggle_follow()
+        self.assertEqual(window.history_text.get("1.0", "end-1c"),
+                         "第一句\n前文\n禁止拍摄\n撮影禁止\n")
 
 
 if __name__ == "__main__":

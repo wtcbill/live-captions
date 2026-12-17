@@ -42,11 +42,37 @@ class CaptionBuffer:
         self.offset = 0
         self.floor = 0
         self.pending = ""
+        self.stable = ""
         self.changed = 0.0
         self.last_preview = ""
         self.preview_after = 0.0
         self.spans: list[tuple[int, int, Caption]] = []
         self.invalidated: list[Caption] = []
+
+    def update_local(self, raw: str, final: bool, now: float) -> list[Caption]:
+        # Local readers send rolling history followed by one active utterance.
+        # Punctuation in a draft can disappear before the endpoint.
+        current = raw.strip().split("\n")[-1].strip()
+        self.invalidated = []
+        if final:
+            self.pending = self.stable = self.last_preview = ""
+            self.preview_after = 0.0
+            return [Caption(current)] if current else []
+        self.stable = commonprefix((self.pending, current)).rstrip()
+        if not current.startswith(self.last_preview):
+            self.last_preview = ""
+        self.pending = current
+        self.changed = now
+        return []
+
+    def stable_preview(self, now: float) -> str:
+        if now < self.preview_after or len(self.stable) < 8:
+            return ""
+        if len(self.stable) < len(self.last_preview) + 6:
+            return ""
+        self.last_preview = self.stable
+        self.preview_after = now + 2.0
+        return self.stable
 
     def prime(self, raw: str):
         self.snapshot = normalize(raw)
@@ -119,6 +145,9 @@ class CaptionBuffer:
         if not self.pending or finished:
             self.last_preview = ""
             self.preview_after = now + 1.5
+        self.stable = "" if finished else commonprefix((self.pending, tail)).rstrip()
+        if not tail.startswith(self.last_preview):
+            self.last_preview = ""
         if tail != self.pending:
             self.changed = now
         self.pending = tail

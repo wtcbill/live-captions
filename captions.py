@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+from tkinter import filedialog, messagebox
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from pathlib import Path
 from caption_buffer import Caption, CaptionBuffer
 from deepseek_key import KEY_ENV, configure_key, restore_key
 from deepseek_translation import DeepSeekTranslator, DeepSeekUnavailable
+from handout import Handout
 from local_translation import LocalTranslator, LocalTranslationUnavailable
 from model_settings import (
     ACCENT,
@@ -35,7 +37,6 @@ LOCAL_INPUTS = {
     "parakeet": ("Parakeet JA CUDA", "parakeet_input.py"),
 }
 SUMMARY_INTERVAL_MS = 60_000
-HISTORY_LENGTH = 5
 JST = timezone(timedelta(hours=9))
 EXAMPLES = (
     "受付は明日の午前9時からです。",
@@ -128,6 +129,8 @@ def display_text(parent, variable, font, color, placeholder):
 
 
 class SubtitleWindow:
+    handout = None
+
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("实时字幕 · 日语 → 简体中文")
@@ -152,12 +155,17 @@ class SubtitleWindow:
         self.summary_status = tk.StringVar()
         self.summary_text = tk.StringVar()
         self.show_summary_readiness()
+        self.paused = False
+        self.rendered = []
+        self.source_records = {}
+        self.source_dirty = False
+        self.next_save = 0.0
         self.build_layout()
 
         self.caption_buffer = CaptionBuffer()
         self.events = queue.SimpleQueue()
         self.waiting = deque(maxlen=4)
-        self.history: deque[tuple[Caption, str]] = deque(maxlen=HISTORY_LENGTH + 1)
+        self.history: deque[tuple[Caption, str]] = deque()
         self.minute_segments: dict[Caption, str] = {}
         self.minute_start = datetime.now(JST)
         self.archive_dir = HERE / ".runtime" / "transcripts" / (
@@ -187,9 +195,10 @@ class SubtitleWindow:
         else:
             self.reader = start_reader()
         self.warmup = self.executor.submit(self.prepare_translation) if self.local_translation else None
-        threading.Thread(
+        self.reader_thread = threading.Thread(
             target=read_events, args=(self.reader, self.events), daemon=True
-        ).start()
+        )
+        self.reader_thread.start()
         root.after(50, self.tick)
         root.after(SUMMARY_INTERVAL_MS, self.summarize_minute)
 
@@ -246,40 +255,64 @@ class SubtitleWindow:
 
         caption_panel = tk.Frame(outer, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
         caption_panel.pack(fill="both", expand=True, pady=(0, 12))
-        tk.Label(
-            caption_panel, text="中文字幕", font=(FONT, 11, "bold"), bg=PANEL, fg=ACCENT
-        ).pack(anchor="w", padx=16, pady=(9, 0))
-        self.translation_label = display_text(
-            caption_panel, self.translation, (FONT, 24, "bold"), TEXT,
-            lambda: "正在更新译文…" if self.preview_visible else "等待译文",
+        controls = tk.Frame(caption_panel, bg=PANEL)
+        controls.pack(fill="x", padx=16, pady=(8, 4))
+        self.handout_button = action_button(controls, "导入讲义", self.choose_handout)
+        self.handout_button.pack(side="left")
+        self.follow_button = action_button(controls, "暂停滚动", self.toggle_follow)
+        self.follow_button.pack(side="right")
+        self.reference_label = tk.Label(
+            caption_panel, font=(FONT, 12, "bold"), fg="#98e6c9", bg=PANEL,
+            anchor="w", justify="left", wraplength=740,
         )
-        self.translation_label.pack(fill="x", padx=16, pady=(8, 10))
-        tk.Frame(caption_panel, bg=BORDER, height=1).pack(fill="x", padx=16, pady=(0, 5))
-
-        source_row = tk.Frame(caption_panel, bg=PANEL)
-        source_row.pack(fill="x", padx=16, pady=(2, 10))
-        tk.Label(
-            source_row, text="日文原文", width=8, anchor="nw", bg=PANEL, fg=ACCENT, font=(FONT, 9)
-        ).pack(side="left", anchor="n")
-        self.source_label = display_text(source_row, self.source, (FONT, 10), SECONDARY, "—")
-        self.source_label.pack(side="left", fill="x", expand=True)
-
-        history_panel = tk.Frame(caption_panel, bg=PANEL)
-        history_panel.pack(fill="both", expand=True, padx=16, pady=(0, 10))
-        tk.Label(
-            history_panel, text="前文 · 最近 5 段", bg=PANEL, fg=ACCENT, font=(FONT, 9, "bold"),
-        ).pack(anchor="w", pady=(0, 4))
-        scrollbar = tk.Scrollbar(history_panel)
+        self.reference_label.pack(fill="x", padx=16)
+        self.reference_label.bind("<Configure>", self.wrap_reference)
+        scrollbar = tk.Scrollbar(caption_panel)
         scrollbar.pack(side="right", fill="y")
         self.history_text = tk.Text(
-            history_panel, height=HISTORY_LENGTH, width=1, wrap="char",
-            bg=PANEL, fg=SECONDARY, font=(FONT, 11), relief="flat", borderwidth=0,
-            highlightthickness=0, padx=0, spacing3=2, state="disabled",
-            yscrollcommand=scrollbar.set,
+            caption_panel, height=5, width=1, wrap="char", bg=PANEL, fg=TEXT,
+            font=(FONT, 18), relief="flat", borderwidth=0, highlightthickness=0,
+            padx=16, pady=8, spacing3=4, state="disabled", yscrollcommand=scrollbar.set,
         )
-        self.history_text.pack(side="left", fill="both", expand=True)
-        scrollbar.configure(command=self.history_text.yview)
+        self.history_text.pack(fill="both", expand=True)
+        self.history_text.tag_configure("ja", foreground=SECONDARY, font=(FONT, 11), spacing3=14)
+        self.history_text.tag_configure("draft", foreground=ACCENT)
+        scrollbar.configure(command=self.scroll_history)
+        self.history_text.bind("<MouseWheel>", self.pause_on_scroll)
+        self.history_text.bind("<Prior>", self.pause_on_scroll)
         self.root.bind("<Configure>", self.resize)
+
+    def wrap_reference(self, event):
+        self.reference_label.configure(wraplength=max(100, event.width - 8))
+
+    def choose_handout(self):
+        if self.handout:
+            self.set_handout(None)
+            return
+        path = filedialog.askopenfilename(
+            parent=self.root, title="选择已配对的讲义或词表",
+            filetypes=[("课堂讲义", "*.pdf *.ppt *.pptx *.json")],
+        )
+        if path:
+            try:
+                self.set_handout(Handout.load(path))
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                messagebox.showerror("无法导入讲义", str(error), parent=self.root)
+
+    def set_handout(self, handout):
+        self.handout = handout
+        self.handout_start = len(self.source_records)
+        self.handout_button.configure(text=f"{handout.title}  ×" if handout else "导入讲义")
+        self.reference_label.configure(text="")
+
+    def update_reference(self):
+        if not self.handout or self.paused:
+            return
+        for record in reversed(list(self.source_records.values())[self.handout_start:]):
+            if record.get("reference") and not record.get("revised"):
+                self.reference_label.configure(text="讲义最近匹配 · " + record["reference"])
+                return
+        self.reference_label.configure(text="")
 
     def open_model_settings(self):
         if self.model_settings is None or not self.model_settings.winfo_exists():
@@ -306,15 +339,48 @@ class SubtitleWindow:
             self.summary_status.set("需要 API 密钥")
             self.summary_text.set("点击右上角「API 密钥」启用分钟摘要。")
 
+    def pause_on_scroll(self, event):
+        if not self.paused and (event.keysym == "Prior" or event.delta > 0):
+            self.toggle_follow()
+
+    def scroll_history(self, *args):
+        if not self.paused:
+            self.toggle_follow()
+        self.history_text.yview(*args)
+
+    def toggle_follow(self):
+        self.paused = not self.paused
+        self.follow_button.configure(text="返回实时" if self.paused else "暂停滚动")
+        if not self.paused:
+            self.update_reference()
+            self.refresh_history()
+            self.history_text.see("end")
+
     def refresh_history(self):
-        entries = list(self.history)
-        previous = entries if self.preview_visible else entries[:-1]
-        text = "\n".join(translated for _, translated in previous[-HISTORY_LENGTH:])
-        self.history_text.configure(state="normal")
-        self.history_text.delete("1.0", "end")
-        self.history_text.insert("1.0", text)
-        self.history_text.configure(state="disabled")
-        self.history_text.see("end")
+        if self.paused:
+            return
+        rows = [(piece.text, zh, False) for piece, zh in self.history]
+        if self.preview_visible and self.source.get():
+            rows.append((self.source.get(), self.translation.get(), True))
+        if rows == self.rendered:
+            return
+        common = 0
+        for old, new in zip(self.rendered, rows):
+            if old != new:
+                break
+            common += 1
+        view = self.history_text
+        view.configure(state="normal")
+        if common < len(self.rendered):
+            first = 1 + sum(2 + ja.count("\n") + zh.count("\n")
+                            for ja, zh, _ in self.rendered[:common])
+            view.delete(f"{first}.0", "end-1c")
+        for ja, zh, draft in rows[common:]:
+            view.insert("end", (zh or "…") + "\n", "draft" if draft else "final")
+            view.insert("end", ja + "\n", "ja")
+        view.configure(state="disabled")
+        view.see("end")
+        self.rendered = rows
 
     def finish_translation(self, piece: Caption, translated: str):
         self.history.append((piece, translated))
@@ -324,32 +390,42 @@ class SubtitleWindow:
 
     def resize(self, event):
         if event.widget is self.root:
-            compact = event.width < 640
             self.status_label.configure(wraplength=event.width - 70)
             self.summary_label.configure(wraplength=event.width - 76)
-            self.translation_label.configure(
-                wraplength=event.width - 76, font=(FONT, 19 if compact else 24, "bold")
-            )
-            self.source_label.configure(wraplength=event.width - 146)
 
     def tick(self):
         now = time.monotonic()
+        self.consume_events(now)
+        self.update_translation(now)
+        self.update_summary()
+        self.root.after(50, self.tick)
+
+    def consume_events(self, now):
         for event in iter(self.next_event, None):
             state = event["state"]
             first_connection = state == "connected" and self.source_state != state
             if state != self.source_state and state != "connected":
+                self.preserve_interrupted_source()
                 self.caption_buffer = CaptionBuffer()
+                if self.preview_visible:
+                    self.preview_visible = False
+                    self.source.set("")
+                    self.translation.set("")
+                    self.refresh_history()
                 self.waiting.clear()
                 self.context = ""
                 self.generation += 1
             self.source_state = state
             if state == "error":
                 self.source_error = event["error"]
-            if first_connection:
+            if first_connection and not self.local_input:
                 self.caption_buffer.prime(event["text"])
                 continue
             previous_pending = self.caption_buffer.pending
-            finished = self.caption_buffer.update(event["text"], now)
+            if self.local_input:
+                finished = self.caption_buffer.update_local(event["text"], event.get("final"), now)
+            else:
+                finished = self.caption_buffer.update(event["text"], now)
             invalidated = self.caption_buffer.invalidated
             if invalidated:
                 self.waiting = deque(
@@ -357,6 +433,9 @@ class SubtitleWindow:
                     maxlen=self.waiting.maxlen,
                 )
                 for piece in invalidated:
+                    if piece in self.source_records:
+                        self.source_records[piece]["revised"] = True
+                        self.source_dirty = True
                     self.minute_segments.pop(piece, None)
                 latest = self.history[-1][0] if self.history else None
                 self.history = deque(
@@ -364,13 +443,12 @@ class SubtitleWindow:
                     maxlen=self.history.maxlen,
                 )
                 if latest in invalidated:
-                    piece, translated = self.history[-1] if self.history else (None, "")
-                    self.context = piece.text if piece else ""
+                    self.context = self.history[-1][0].text if self.history else ""
                     if not self.preview_visible:
-                        self.translation.set(translated)
-                        self.source.set(self.context)
+                        self.translation.set("")
+                        self.source.set("")
                 self.refresh_history()
-            if event.get("final"):
+            if event.get("final") and not self.local_input:
                 final = self.caption_buffer.finish_pending()
                 if final is not None:
                     finished.append(final)
@@ -386,6 +464,7 @@ class SubtitleWindow:
                 if shown and was_active and not current.startswith(shown):
                     self.source.set(current)
                     self.translation.set("")
+                    self.refresh_history()
             if self.job is not None:
                 _, text, piece, _ = self.job
                 revised_preview = piece is None and (
@@ -399,12 +478,47 @@ class SubtitleWindow:
         paused = None if self.local_input else self.caption_buffer.finish_on_pause(now)
         if paused is not None:
             self.record_finished([paused], now)
-        self.update_translation(now)
-        self.update_summary()
-        self.root.after(50, self.tick)
+        if self.source_dirty and now >= self.next_save:
+            self.update_reference()
+            self.save_sources()
+
+    def preserve_interrupted_source(self):
+        # A reader can stop between an interim hypothesis and its endpoint.
+        raw = self.caption_buffer.pending
+        if raw:
+            self.source_records[Caption(raw)] = {
+                "at": datetime.now(JST).isoformat(), "ja": raw, "partial": True,
+            }
+            self.source_dirty = True
+
+    def save_sources(self):
+        path = self.archive_dir / "source" / "recognized.json"
+        temporary = path.with_suffix(".tmp")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps(list(self.source_records.values()),
+                                            ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(path)
+            self.source_dirty = False
+            if self.next_save:
+                self.summary_status.set("日文原文已恢复保存")
+                self.next_save = 0.0
+        except OSError:
+            self.next_save = time.monotonic() + 2
+            self.summary_status.set("日文原文存档失败，正在重试")
 
     def record_finished(self, pieces: list[Caption], now: float):
         for piece in pieces:
+            record = {"at": datetime.now(JST).isoformat(), "ja": piece.text}
+            if self.handout:
+                corrected = self.handout.correct(piece.text)
+                if corrected != piece.text:
+                    record["corrected"] = corrected
+                reference = self.handout.reference(piece.text)
+                if reference:
+                    record["reference"] = reference
+            self.source_records[piece] = record
+            self.source_dirty = True
             self.waiting.append((piece, now))
 
     def next_event(self):
@@ -420,6 +534,9 @@ class SubtitleWindow:
     def translate(self, text: str, previous: str) -> str:
         try:
             self.prepare_translation()
+            handout = self.handout
+            if handout:
+                text, previous = handout.translation_input(text, previous)
             return self.translator.translate(text, previous)
         except (DeepSeekUnavailable, LocalTranslationUnavailable, OSError):
             self.close_translator()
@@ -460,12 +577,10 @@ class SubtitleWindow:
                     piece = self.waiting.popleft()[0]
                 self.translation.set(translated)
                 self.source.set(text)
-                refresh_history = not self.preview_visible or piece is not None
                 self.preview_visible = piece is None
                 if piece is not None:
                     self.finish_translation(piece, translated)
-                if refresh_history:
-                    self.refresh_history()
+                self.refresh_history()
 
         if (
             self.job is None
@@ -476,7 +591,13 @@ class SubtitleWindow:
             while self.waiting and now - self.waiting[0][1] > 4:
                 self.waiting.popleft()
             piece = self.waiting.popleft()[0] if self.waiting else None
-            text = piece.text if piece else self.caption_buffer.preview(now)
+            if piece:
+                text = piece.text
+            else:
+                text = self.caption_buffer.stable_preview(now)
+                # Windows may send a single snapshot and then fall silent.
+                if not self.local_input and not text and now - self.caption_buffer.changed >= 0.8:
+                    text = self.caption_buffer.preview(now)
             if text:
                 if (
                     piece is not None
@@ -585,8 +706,13 @@ class SubtitleWindow:
                 self.summary_status.set(f"{period} 暂无法生成")
 
     def close(self):
-        self.archive_minute(datetime.now(JST))
         self.reader.terminate()
+        self.reader_thread.join(timeout=1)
+        self.consume_events(time.monotonic())
+        self.preserve_interrupted_source()
+        if self.source_dirty:
+            self.save_sources()
+        self.archive_minute(datetime.now(JST))
         self.executor.submit(self.close_translator)
         self.executor.shutdown(wait=False)
         self.summary_executor.shutdown(wait=False, cancel_futures=True)

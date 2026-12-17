@@ -1,0 +1,4 @@
+interface:
+  display_name: "课前字幕词表"
+  short_description: "从课堂讲义提取日中术语与公式，增量写入本机实时字幕词表并回读验证"
+  default_prompt: "请使用 $prepare-caption-handout 把今天的课件导入实时字幕，核对公式并补充词表。"
