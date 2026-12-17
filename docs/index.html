@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>布尔代数 · 日中字幕静音回放</title>
+<title>論理学2 · 五分钟静音回放</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#101827;--panel:#19283f;--ink:#f4f7fc;--muted:#aec0d8;--sky:#97d9fb;--mint:#82e5cc;--line:#354964}
@@ -22,10 +22,10 @@ time{font-variant-numeric:tabular-nums;color:var(--sky);font-size:18px}
 #state{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--mint)}
 #state:before{content:"";background:currentColor;border-radius:50%;width:8px;height:8px}
 #stage.draft :is(h2,#state){color:var(--sky)}
-#lines{min-height:186px}
+#lines{min-height:225px}
 #ja{color:#cad6e8;font-size:clamp(16px,2vw,20px);overflow-wrap:anywhere}
 #formula{border-top:1px solid #39516b;padding:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;color:var(--mint)}
-#formula b{font:600 clamp(18px,2vw,22px)/1.4 "Segoe UI",sans-serif;letter-spacing:.025em}
+#formula b{white-space:pre-wrap;overflow-wrap:anywhere;font:600 clamp(18px,2vw,22px)/1.4 "Segoe UI",sans-serif;letter-spacing:.025em}
 #formula span{font-size:14px}
 button,select{font:inherit;font-size:15px;color:#dfeafb;border:1px solid var(--line);border-radius:8px;background:#1e3048;cursor:pointer;padding:8px 13px}
 button:hover,select:hover{border-color:var(--sky)}
@@ -48,22 +48,28 @@ dd{margin:0;overflow-wrap:anywhere}
 footer{border-top:1px solid var(--line);padding:15px 0}
 a{color:var(--sky);text-underline-offset:3px}
 @media(max-width:650px){
-main{padding:20px 15px}header{gap:5px}#stage{padding:15px 16px 0}#lines{min-height:204px}
-#formula{gap:6px 12px}h2{margin-top:14px;font-size:24px}
+main{padding:20px 15px}header{gap:5px}#stage{padding:15px 16px 0}#lines{min-height:250px}
+#formula{gap:6px 12px}h2{margin-top:14px;font-size:21px}
 .controls small{display:none}.controls{gap:6px}.controls button,select{padding:8px 9px}
 nav{display:grid;grid-template-columns:repeat(4,1fr)}nav button{font-size:14px;padding:8px 1px}
 dl{gap:9px 12px}#stage small{font-size:12px}
 }
+#stage.long h2{font-size:clamp(18px,2vw,26px);margin:10px 0 6px}
+#stage.long #ja{font-size:15px}
+#origin{font-size:inherit}
+#formula{gap:5px 15px}
+#formula b{font-size:17px}
+@media(max-width:650px){#formula b{font-size:15px}#stage.long #ja{font-size:14px}nav{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body>
 <main>
-<header>
-<h1>布尔代数 · 日中字幕</h1>
-<div><time id="clock">00:00</time> <small>/ 01:04　静音回放</small></div>
+<small>第 5 回　/　Parakeet JA ＋ Hy-MT3　/　讲义辅助</small><header>
+<h1>論理学2 · 布尔代数</h1>
+<div><time id="clock">00:00</time> <small>/ 05:00　静音回放</small></div>
 </header>
 <section id="stage" aria-label="课堂字幕">
-<div class="row"><span id="state"></span><small>Parakeet JA　＋　Hy-MT3</small></div>
+<div class="row"><span id="state"></span><small>原课 <time id="origin">14:45</time></small></div>
 <div id="lines" aria-live="polite"><h2 id="zh"></h2><p lang="ja" id="ja"></p></div>
 <div id="formula"><span id="topic"></span><b id="math"></b></div>
 </section>
@@ -76,37 +82,120 @@ dl{gap:9px 12px}#stage small{font-size:12px}
 </select>
 <small>空格播放或暂停　·　方向键前后 5 秒</small>
 </div>
-<input id="seek" aria-label="回放进度" type="range" min="0" max="64" step=".01" value="0">
+<input id="seek" aria-label="回放进度" type="range" min="0" max="300" step=".001" value="0">
 <nav id="topics" aria-label="跳转到章节"></nav>
 <article>
-<div class="row"><h3>对照阅读</h3><span id="count"></span></div>
+<div class="row"><h3>定稿对照</h3><span id="count"></span></div>
 <dl>
-<dt>识别示例</dt><dd id="raw" lang="ja"></dd>
+<dt>日文识别</dt><dd id="raw" lang="ja"></dd>
 <dt>纠错输入</dt><dd id="fixed" lang="ja"></dd>
-<dt>直接翻译</dt><dd id="before"></dd>
+<dt>未用讲义</dt><dd id="before"></dd>
 <dt>讲义辅助</dt><dd id="after"></dd>
 </dl>
 </article>
-<footer>本页用自编例句模拟日语识别中的错词。日文经项目的 Parakeet 纠错规则处理，中文由本地 Hy-MT3 生成。时间轴为演示编排，下方提前展示整句。无需麦克风或安装模型。　<a href="https://github.com/wtcbill/live-captions">返回 GitHub</a></footer>
+<footer>《論理学2》第 5 回，原课 14:45–19:45。上方按课堂录音测试时的窗口时间回放，保留停顿、改写和误识别。下方按同一句日文对齐两次实测的译文，临时字幕更新时保留上一条定稿。讲义栏显示最近匹配的公式。本页仅包含文字，不播放声音。　<a href="https://github.com/wtcbill/live-captions">返回 GitHub</a></footer>
 </main>
 <script>
-const samples = [
-  ["逻辑或", "1 + 0 = 1", "1と0のロンギアは1になります。", "1と0の論理和は1になります。", "1与0的罗恩吉亚变为1。", "1与0的逻辑或为1。", "1と0のロンギア", "1与0的逻辑或"],
-  ["逻辑与", "1 × 0 = 0", "一方、1と0の論理的は0です。", "一方、1と0の論理積は0です。", "另一方面，1与0的逻辑值是0。", "另一方面，1与0的逻辑与结果是0。", "一方、1と0の論理的は", "另一方面，1与0的逻辑与是"],
-  ["幂等律", "A + A = A", "適当率を使うと、A+AはAと等しくなります。", "べき等律を使うと、A+AはAと等しくなります。", "使用适当率时，A+A会等于A。", "使用幂等律时，A+A会等于A。", "適当率を使うと", "使用适当率的话"],
-  ["同一律", "A + 0 = A", "同一率によって、A0はAと同じです。", "同一律によって、A+0はAと同じです。", "根据同一率，A0与A相同。", "根据同一律，A+0与A相同。", "同一率によって", "根据同一律"],
-  ["补元律", "A × ¬A = 0", "保元律を使えば、A×Aの飛定は0です。", "補元律を使えば、A×¬Aは0です。", "使用保元律的话，A×A的飞定是0。", "使用补元律的话，A×¬A等于0。", "保元律を使えば", "使用保元律的话"],
-  ["交换律", "A + B = B + A", "A+BというのはP+Aと一緒です。順序を変えるのが交換率です。", "A+bというのはb+Aと一緒です。順序を変えるのが交換律です。", "A+B与P+A是一样的。改变顺序就是交换率。", "A+b与b+A是一样的。改变顺序就是交换律。", "A+BというのはP+Aと一緒です。", "A+B与P+A是一样的。"],
-  ["分配律", "(A × B) + C = (A + C) × (B + C)", "分配律の式は、A×B+CはA+C×ることのB+Cです。", "分配律の式は、(A×B)+C = (A+C)×(B+C)です。", "分配律的式子是，A×B+C就是A+C×B+C。", "分配律的公式是，(A×B)+C = (A+C)×(B+C)。", "分配律の式は", "分配律的公式是"],
-  ["双重否定", "¬¬A = A", "二重否定率、つまり否定の否定で元に戻ります。", "二重否定律、つまり否定の否定で元に戻ります。", "双重否定率，也就是通过否定的否定而恢复原状。", "二重否定律，也就是说，否定之否定会恢复原状。", "二重否定率", "双重否定律"]
+const guides = ["讲义最近匹配 · 第 5 页 · 逻辑或 OR　1+0 = 1　　0+0 = 0　　1+1 = 1", "讲义最近匹配 · 第 10 页 · 同一律　A + 0 = A　　A × 1 = A", "讲义最近匹配 · 第 5 页 · 逻辑与 AND　1×1 = 1　　0×1 = 0　　1×0 = 0"];
+// Seconds, Japanese, Chinese, provisional, guide index, unassisted translation, corrected input.
+const frames = [
+  [0, "つaは1か0しか来ないものなので、aが1のときは当然ですが、1+0", "因为a只能取1或0，所以当a为1时那是理所当然的，1+0", false, 0, "因为a只能取1或0，所以当a为1时那是理所当然的，1+0", null],
+  [3.75, "というのは、そりゃ", "也就是说，那当然", true, 0, null, null],
+  [5.328, "というのは、そりゃ地学戦1になるよねっていう話", "也就是说，那当然就会变成地学战1啦，就是这么回事。", false, 0, "也就是说，那当然就会变成地学战1啦，就是这么回事。", null],
+  [15.562, "ただ、これはね、なお", "不过呢，这个呀，另外", true, 0, null, null],
+  [16.625, "ただこれはね、なお1+0はって当然じゃん", "", true, 0, null, null],
+  [18.031, "ただ、これはね、なお1+0は1って当然じゃんと思うかもしれない。", "", true, 0, null, null],
+  [19.391, "ただこれはねなお1+0は1って当然じゃんと思うかもしれないんだけど。", "", true, 0, null, null],
+  [20.75, "ただこれはねなお1+0は1って当然じゃんと思うかもしれないんだけどえっとこれは", "", true, 0, null, null],
+  [21.266, "ただこれはねなお1+0は1って当然じゃんと思うかもしれないんだけど", "不过呢，你可能会觉得1+0当然是1啦，不过……", true, 0, null, null],
+  [22.359, "ただこれはねなお1+0は1って当然じゃんと思うかもしれないんだけどえっとこれは", "不过呢，你可能会觉得1+0当然是1啦，呃，这个是", false, 0, "不过呢，你可能会觉得1+0当然是1啦，呃，这个是", null],
+  [24.828, "必ずしもえ", "并不一定啊", false, 0, "并不一定啊", null],
+  [28.75, "そうとは言えないところ", "也不能这么说", true, 0, null, null],
+  [30.625, "そうとは言えないところもあって", "也有不能这么说的地方", false, 0, "也有不能这么说的地方", null],
+  [32.234, "このね", "这个呢", false, 0, "这个呢", null],
+  [46.047, "ただだこのプnというのは、さっきから出てきて", "只不过这个プn啊，从刚才开始就出现了", true, 0, null, null],
+  [46.641, "ただこのプnというのはさっきから出てきてるようにゾンビワのところでも使われてる記号なわけなってじゃあ。", "", true, 0, null, null],
+  [47.359, "ただこのプnというのはさっきから出てきてるようにゾンビワのところでも使われてる記号なわけなってじゃあ。", "只不过这个プn，就像刚才一直提到的那样，也是在逻辑或那里被使用的符号啊，那么。", false, 0, "只不过这个プn，就像刚才一直提到的那样，也是在ゾンビワ那里被使用的符号嘛，那么。", "ただこのプnというのはさっきから出てきてるように論理和のところでも使われてる記号なわけなってじゃあ。"],
+  [49.312, "ロンディアのところでいえば", "就逻辑或这一点而言", false, 0, "就隆迪亚那边来说", "論理和のところでいえば"],
+  [54.047, "うん", "嗯", false, 0, "嗯", null],
+  [75.594, "と0のロンギアは、今、ちょっと", "与0的逻辑或，现在，稍微", true, 0, null, null],
+  [76.672, "と0のロンギアは、今ちょっと、星ぐりぐりしてるところですけど、これだよね、1と0のロンギアは1でしょ?というところと一致してるはず", "", true, 0, null, null],
+  [77.594, "と0のロンギアは、今", "与0的逻辑或，现在", true, 0, null, null],
+  [79.953, "と0のロンギアは、今ちょっと直西ぐりぐりしてるところですけど、これだよね、1と0のロンギアは1でしょ?というところと一致してる話なんですよ、これはね。", "与0的逻辑或，现在稍微有点绕，不过就是这个吧，1与0的逻辑或是1对吧？这一点是相符的，这个啊。", false, 0, "1和0的罗恩吉亚现在正稍微往正西方向转着呢，不过这呀，就跟“1和0的罗恩吉亚是1吧？”这一点是一致的，就是这么回事哦。", "と0の論理和は、今ちょっと直西ぐりぐりしてるところですけど、これだよね、1と0の論理和は1でしょ?というところと一致してる話なんですよ、これはね。"],
+  [87.906, "直感的にも1足してでいやそれは1だろうって話にはなるんですけど、どちらかというと、そういうことで考えてもらったほうがいい", "凭直觉来说，加起来嘛，呃，那不就是1吧，确实是这么回事，不过倒不如说，还是让大家按这个思路来想比较好。", false, 0, "凭直觉来说，也会变成“加1的话，嗯，那不就是1嘛”这种说法，不过倒不如说，还是让大家按那样的思路来考虑比较好。", null],
+  [104.953, "そしたら、aが1のときに1、そして", "那么，当a为1时是1，然后", false, 0, "那么，当a为1时是1，然后", null],
+  [111.797, "ってことはaが1のときにあっそう", "也就是说，当a为1时啊，对哦。", false, 0, "也就是说，当a为1时啊，对哦。", null],
+  [116.828, "aが1のときに", "当a为1时", false, 0, "当a为1时", null],
+  [123.25, "この1+すの答えも生きたから、これが正立", "这个1+す的答案也成立，所以这就是正确解。", false, 0, "这个1+す的答案也成立，所以这就是正确解。", null],
+  [125.781, "もう一個は。", "另一个是。", false, 0, "另一个是。", null],
+  [129.062, "いいか", "听着。", false, 0, "听着。", null],
+  [134.687, "aがゼロの時は", "当a为零时", false, 0, "当a为零时", null],
+  [141.812, "0+0なので、これをね、0+0は0", "因为是0+0，所以呢，0+0就是0。", true, 0, null, null],
+  [142.609, "0ロ+0なので、これもね、0+0は0というのは、実はローンディワーのところで", "", true, 0, null, null],
+  [144.078, "0+0なので、これもね、0+0は0というのは、実はローンディワのところで出てきた話なんですけれども", "", true, 0, null, null],
+  [146.281, "0+0なので、これもね、0+0は0というのは、実はローンディワのところで出てきた話なんですけれども", "因为是0+0，所以这个嘛，0+0等于0，其实是在罗恩迪瓦那里出现过的话题呢。", true, 0, null, null],
+  [146.391, "0+0なので、これもね、0+0は0というのは、実はローンディワーのところで出てきた話なんですけれども、こういうふうに計算ができる", "", true, 0, null, null],
+  [147.359, "0+0なので、これもね、0+0は0というのは、実はローンディワーのところで出てきた話なんですけれども、こういうふうに計算ができる", "因为是0+0，所以这个嘛，0+0等于0其实是在逻辑或那里讲过的内容，不过可以这样计算。", false, 0, "因为是0+0，所以这个嘛，0+0等于0，其实是在罗恩迪瓦那里出现过的话题，不过是可以这样计算的。", "0+0なので、これもね、0+0は0というのは、実は論理和のところで出てきた話なんですけれども、こういうふうに計算ができる"],
+  [148.078, "ってことは", "也就是说", false, 0, "也就是说", null],
+  [151.047, "aが1のときは", "当a为1时", false, 0, "当a为1时", null],
+  [157.578, "1+0の結果1になるし、aが0のときにも、0+0の結果は01", "1+0的结果是1，而且当a为0时，0+0的结果也是01。", false, 0, "1+0的结果是1，而且当a为0时，0+0的结果也是01。", null],
+  [164.016, "1+0の結果1になるし、aが0のときにも、0+0の結果は01", "1+0的结果是1，而且当a为0时，0+0的结果也是01。", false, 1, "1+0的结果是1，而且当a为0时，0+0的结果也是01。", null],
+  [164.578, "つまりaに0を加えても、それは今のaの値と一緒ですよ", "也就是说，即使给a加上0，结果也和当前的a值是一样的哦。", false, 1, "也就是说，即使给a加上0，结果也和当前的a值是一样的哦。", null],
+  [167.703, "が1のときは1。", "当为1时，就是1。", false, 1, "当为1时，就是1。", null],
+  [173.844, "ゼロのときもこっちはゼロということで、変わらんでしょっていう話をしたい。", "当为零的时候这边也是零，所以想说的是，应该没什么变化吧。", false, 1, "当为零的时候这边也是零，所以想说的是，应该没什么变化吧。", null],
+  [176.203, "や", "呀", false, 1, "呀", null],
+  [182.891, "おい", "喂", false, 1, "喂", null],
+  [188.312, "いた", "在", false, 1, "在", null],
+  [192.141, "絵描く道は", "画画之路是", false, 1, "画画之路是", null],
+  [193.047, "る", "る", false, 1, "る", null],
+  [194.562, "よ", "哟", false, 1, "哟", null],
+  [197.594, "それも同じようにして考えると", "那样也以同样的方式来思考的话", false, 1, "那样也以同样的方式来思考的话", null],
+  [206.906, "aが1のときは、つまり1と", "当a为1时，也就是说1与", true, 1, null, null],
+  [207.906, "万が一のときは、つまり1と1の論理的を考える", "", true, 1, null, null],
+  [209.25, "aが1のときは、つまり1と1の論理的を考えればいいので。", "", true, 1, null, null],
+  [211.078, "aが1のときは、つまり1と1の論理的を考えればいいので。", "当a为1时，也就是说，只需考虑1与1的逻辑与即可。", true, 1, null, null],
+  [211.422, "aが1のときは、つまり1と1の論理的を考えればいいので。", "当a为1时，也就是说，只需考虑1与1的逻辑与即可。", true, 2, null, null],
+  [211.828, "aが1のときは、つまり1と1の論理的を考えればいいので。ってことは", "当a为1时，也就是说，只需考虑1与1的逻辑与即可。也就是说", false, 2, "当a为1时，也就是说，只要考虑1与1的逻辑就行。也就是说", "aが1のときは、つまり1と1の論理積を考えればいいので。ってことは"],
+  [216.703, "1の論理的は1で", "1的逻辑与是1", true, 2, null, null],
+  [218.562, "1の論理的は1でしょ、それ以外のパターンは全部0だよね", "1的逻辑与是1吧，其他所有情况都是0对吧。", false, 2, "1的逻辑值就是1吧，其他所有模式都是0对吧。", "1の論理積は1でしょ、それ以外のパターンは全部0だよね"],
+  [220.797, "ということから", "由此", false, 2, "由此", null],
+  [223.406, "考えればよくて。", "只要考虑一下就行。", false, 2, "只要考虑一下就行。", null],
+  [237.375, "うん", "嗯。", false, 2, "嗯。", null],
+  [239.937, "が1のときは", "当为1时", false, 2, "当为1时", null],
+  [243.125, "が生きて", "活着", false, 2, "活着", null],
+  [244.391, "うん", "嗯", false, 2, "嗯", null],
+  [249.984, "同じように。", "同样地。", false, 2, "同样地。", null],
+  [253.141, "aが0ロの時は", "当a为0时", false, 2, "当a为0时", null],
+  [256.812, "映道と", "映道与", false, 2, "映道与", null],
+  [258.875, "ピッ", "皮", false, 2, "皮", null],
+  [260.156, "ノー", "不", false, 2, "不", null],
+  [263.219, "になるので", "所以会变成", false, 2, "所以会变成", null],
+  [265.141, "これはゼロです", "这是零。", false, 2, "这是零。", null],
+  [269.125, "ということで、無事にこう", "所以，顺利地这样", true, 2, null, null],
+  [270.234, "ということで、無事にこう、ちゃんとつじ島まが", "所以，顺利地这样，好好地辻岛马加", false, 2, "所以，顺利地这样，好好地辻岛马加", null],
+  [273.25, "だり", "之类", false, 2, "之类", null],
+  [277.484, "aが1のときに1", "当a为1时为1", true, 2, null, null],
+  [280.297, "aが1のときに10のときに0で", "当a为1时为10时为0", true, 2, null, null],
+  [283.031, "aが1のときに10のときに0でaに1を掛るとそれ", "当a为1时为10，为0；将1乘以a，则那", true, 2, null, null],
+  [283.937, "aが1のときに10のときに0でaに1を掛ると、それは常にaの値と一緒です。", "", true, 2, null, null],
+  [284.844, "aが1のときに10のときに0でaに1をかけるとそれは常にaの値と一緒ですよ。", "", true, 1, null, null],
+  [285.594, "aが1のときに10のときに0でaに1をかけるとそれは常にaの値と一緒ですよ。", "当a为1时为10时为0，将1乘以a的话，那始终与a的值相同哦。", false, 1, "当a为1时为10时为0，将1乘以a的话，那始终与a的值相同哦。", null],
+  [286.75, "こういうこと。", "就是这种情况。", false, 1, "就是这种情况。", null],
+  [293.891, "じゃあ次に", "那么接下来", false, 1, "那么接下来", null]
+];
+
+const chapters = [
+  [0,'1 + 0'], [80,'逻辑或'], [147.4,'0 + 0'],
+  [164.6,'加零不变'], [211.9,'逻辑与'], [285.6,'乘一不变']
 ];
 const el = id => document.getElementById(id);
-const duration = samples.length * 8;
-let position = 0, playing = false, last = 0, frame = 0, shown = '';
-const buttons = samples.map(([title],i)=>{
+const duration = 300;
+let position = 0, playing = false, last = 0, frame = 0, shown = -1;
+const buttons = chapters.map(([time,title])=>{
   const button=document.createElement('button');
   button.textContent=title;
-  button.onclick=()=>seek(i*8+3);
+  button.title=stamp(time);
+  button.onclick=()=>seek(time);
   el('topics').append(button);
   return button;
 });
@@ -115,22 +204,28 @@ function stamp(s){
 }
 function draw(t){
   position=Math.max(0,Math.min(duration,t));
-  const i=Math.min(samples.length-1,Math.floor(position/8));
-  const draft=position-i*8<2.5;
   el('clock').textContent=stamp(position);
+  el('origin').textContent=stamp(885+position);
   el('seek').value=position;
   el('seek').setAttribute('aria-valuetext',stamp(position));
   if(position>=duration)playing=false;
   el('play').textContent=playing?'Ⅱ 暂停':position>=duration?'↻ 重播':'▶ 播放';
-  const key=i+'-'+draft;
-  if(key===shown)return;
-  shown=key;
-  const [title,formula,raw,fixed,before,after,partial,preview]=samples[i];
-  const fields={raw,fixed,before,after,ja:draft?partial:raw,zh:draft?preview:after,
-    state:draft?'临时字幕':'中文定稿',topic:'讲义 · '+title,math:formula,count:(i+1)+' / '+samples.length};
+  const chapter=chapters.findLastIndex(([time])=>time<=position);
+  buttons.forEach((b,n)=>b.setAttribute('aria-current',String(chapter===n)));
+  const i=frames.findLastIndex(([time])=>time<=position);
+  if(i===shown)return;
+  shown=i;
+  const [,ja,zh,draft,guide]=frames[i];
+  let j=i;
+  while(j>0 && frames[j][3])j--;
+  const [time,raw,after,,,before,corrected]=frames[j];
+  const [topic,...formula]=guides[guide].split('　');
+  const fields={raw,fixed:corrected||raw,before,after,ja,zh:zh||'正在更新译文…',
+    state:draft?'临时字幕':'中文定稿',topic,math:formula.join('　'),
+    count:stamp(time)+' · '+(corrected?'词表已纠错':'原文未改写')};
   for(const [id,value] of Object.entries(fields))el(id).textContent=value;
   el('stage').classList.toggle('draft',draft);
-  buttons.forEach((b,n)=>b.setAttribute('aria-current',String(i===n)));
+  el('stage').classList.toggle('long',zh.length>46||ja.length>54);
 }
 function tick(now){
   if(!playing)return;
