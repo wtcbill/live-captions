@@ -77,6 +77,10 @@ py -3.12 -m venv .venv
 
 ## 授業前に資料を取り込む
 
+**[資料取り込み用スキルのみをダウンロード（ZIP）](https://github.com/wtcbill/live-captions/releases/download/skill-v1.0.0/prepare-caption-handout.zip)** · [導入と使い方（中国語）](.agents/skills/prepare-caption-handout/README.md)
+
+リポジトリにはこのスキルが同梱されています。個別に導入する場合は、ZIP 内の `prepare-caption-handout` フォルダーを本プロジェクトの `.agents/skills/` に置きます。授業前に Codex とプロジェクトの取り込みスクリプトで用語集を作り、授業中は字幕アプリで読み込みます。スキル単体では字幕を表示できません。
+
 1. このリポジトリのエージェントに資料を添付し、「この資料で今日のリアルタイム字幕を準備して」と依頼します。同じ科目の前回の資料を指定すると、用語と誤認識の表記を引き継げます。数式とページ番号は今回の資料で確認します。
 2. [授業準備スキル](.agents/skills/prepare-caption-handout/SKILL.md)がページごとに用語を整理し、否定を表す上線、上付き・下付き文字、単位などを照合します。読み取りには `pypdfium2` と Pillow、PowerPoint の変換には LibreOffice も使います。スキルの例は Codex 付属の Python を使っています。別の環境では実行ファイルのパスを読み替えてください。
 3. 字幕ウィンドウで「导入讲义」（資料の読み込み）を押し、元の資料または対応する JSON を選びます。資料名の横の × で解除できます。更新後は資料を選び直してください。選択は今回の起動中だけ有効です。

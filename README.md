@@ -75,6 +75,10 @@ py -3.12 -m venv .venv
 
 ## 课前导入讲义
 
+**[单独下载讲义导入 Skill（ZIP）](https://github.com/wtcbill/live-captions/releases/download/skill-v1.0.0/prepare-caption-handout.zip)** · [安装与配合使用](.agents/skills/prepare-caption-handout/README.md)
+
+完整仓库已内置此技能。单独安装时，把压缩包中的 `prepare-caption-handout` 文件夹放到本项目的 `.agents/skills/` 下。技能配合 Codex 和本项目的导入脚本备课，字幕程序负责上课时加载词表。仅下载技能无法运行字幕。
+
 1. 在本仓库的 Agent 会话中附上课件，说明“用这份讲义准备今天的实时字幕”。同一课程可指定上一讲，继承术语和误识别写法。本讲公式和页码单独核对。
 2. [课前字幕词表技能](.agents/skills/prepare-caption-handout/SKILL.md)逐页整理内容，核对否定横线、上下标和单位。读取器使用 `pypdfium2` 和 Pillow，PowerPoint 另需 LibreOffice。技能示例使用 Codex 自带的 Python，其他环境请替换解释器路径。
 3. 在字幕窗口点「导入讲义」，选择原课件或配套 JSON。点击讲义名旁的 × 可卸载。更新词表后重新选择，选择仅在本次会话生效。
